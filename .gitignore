@@ -1,0 +1,42 @@
+# Локальные настройки и ключи
+.env
+.env.*
+!/.env.example
+.npmrc
+certs/
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Данные, копии PostgreSQL и файлы пользователей
+backups/
+pgdata/
+local_pgdata/
+objects/
+local_files/
+demo-files/
+uploads/
+exports/
+*.dump
+*.backup
+*.bak
+*.db
+*.sqlite*
+*.sql
+!/db/schema.sql
+!/db/migrations/*.sql
+*.csv
+*.pdf
+
+# Архивы, зависимости и служебные файлы
+*.zip
+*.rar
+*.7z
+*.tar
+*.gz
+*.tgz
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

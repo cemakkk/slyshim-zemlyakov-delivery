@@ -1,0 +1,46 @@
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      APP_ENV: production
+      PG_SSL: "1"
+      PG_SSL_CA_FILE: /certs/postgres-ca.pem
+      NODE_EXTRA_CA_CERTS: /certs/outbound-ca.pem
+      BACKUP_STATUS_FILE: /backup-status/status.json
+    volumes:
+      - ./certs:/certs:ro
+      - backup_status:/backup-status:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3081/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging: &logging
+      driver: journald
+      options:
+        tag: slyshim-{{.Name}}
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: ${PG_HOST:?Set PG_HOST}
+      PGPORT: ${PG_PORT:-5432}
+      PGUSER: ${PG_USER:?Set PG_USER}
+      PGDATABASE: ${PG_DB:?Set PG_DB}
+      PGPASSWORD: ${PG_PASSWORD:?Set PG_PASSWORD}
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /certs/postgres-ca.pem
+      PGCONNECT_TIMEOUT: "10"
+      BACKUP_NAMESPACE: ${BACKUP_NAMESPACE:?Set BACKUP_NAMESPACE}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+    volumes:
+      - ./certs/postgres-ca.pem:/certs/postgres-ca.pem:ro
+      - ./scripts/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+      - backup_status:/backup-status
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    logging: *logging
+volumes:
+  backup_status:

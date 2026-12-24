@@ -1,0 +1,70 @@
+# Демонстрационный чат без токена MAX. Порт опубликован только на loopback.
+# docker compose -f compose.local.yml up -d --build
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${PG_DB:-citizens}
+      POSTGRES_USER: ${PG_USER:-citizens}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?Set PG_PASSWORD for simulator}
+    volumes:
+      - local_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-citizens} -d ${PG_DB:-citizens}"]
+      interval: 5s
+      retries: 12
+  simulator:
+    build: .
+    command: ["node","local/server.js"]
+    environment:
+      LOCAL_SIMULATOR: "1"
+      BOT_TOKEN: ""
+      LOCAL_HOST: "0.0.0.0"
+      LOCAL_PORT: "3080"
+      DEMO_SEED: ${DEMO_SEED:-1}
+      DEMO_FILES_DIR: /app/demo-files
+      BACKUP_STATUS_FILE: ${LOCAL_BACKUP_STATUS_FILE:-}
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      PG_DB: ${PG_DB:-citizens}
+      PG_USER: ${PG_USER:-citizens}
+      PG_PASSWORD: ${PG_PASSWORD:?Set PG_PASSWORD for simulator}
+      PG_SSL: "0"
+    ports:
+      - "127.0.0.1:${LOCAL_PORT:-3080}:3080"
+    volumes:
+      - local_files:/app/demo-files
+      - local_backup_status:/backup-status:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    depends_on:
+      postgres:
+        condition: service_healthy
+  backup:
+    image: postgres:16-alpine
+    profiles: ["backup"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${PG_USER:-citizens}
+      PGPASSWORD: ${PG_PASSWORD:?Set PG_PASSWORD for simulator}
+      PGDATABASE: ${PG_DB:-citizens}
+      BACKUP_NAMESPACE: ${LOCAL_BACKUP_NAMESPACE:-simulator-demo}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_FILES_DIR: /files
+    volumes:
+      - ./scripts/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+      - local_files:/files:ro
+      - local_backup_status:/backup-status
+    entrypoint: ["/bin/sh", "/backup.sh"]
+volumes:
+  local_backup_status:
+  local_pgdata:
+  local_files:
